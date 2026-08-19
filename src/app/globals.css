@@ -1,0 +1,630 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f1f5f9;
+  --foreground: #0f172a;
+  --brand-navy: #004b87;
+  --brand-green: #a4ce39;
+  --brand-blue: #009ada;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-noto-sans-kr), "Malgun Gothic", sans-serif;
+  --max-width-app: 104.54rem;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+}
+
+/* HWP 대체 — 자격인증서 인쇄 양식 */
+.ens-cert-page {
+  width: 210mm;
+  min-height: 297mm;
+  box-sizing: border-box;
+  padding: 12mm 14mm;
+  font-family: "Batang", "바탕", serif;
+}
+.ens-cert-frame {
+  position: relative;
+  min-height: 273mm;
+  border: 2.2mm double #8d861c;
+  padding: 15mm 17mm 13mm;
+  text-align: center;
+}
+.ens-cert-frame:after {
+  content: "";
+  position: absolute;
+  inset: 4mm;
+  border: 0.35mm solid #b4a51e;
+  pointer-events: none;
+}
+.ens-cert-no {
+  position: relative;
+  z-index: 1;
+  text-align: left;
+  font-size: 15pt;
+  font-weight: 700;
+  margin-top: 4mm;
+}
+.ens-cert-title {
+  position: relative;
+  z-index: 1;
+  font-family: "Gungsuh", "궁서", serif;
+  font-size: 34pt;
+  font-weight: 700;
+  letter-spacing: 11mm;
+  margin: 24mm 0 23mm;
+  padding-left: 11mm;
+  white-space: nowrap;
+}
+.ens-cert-fields {
+  position: relative;
+  z-index: 1;
+  width: 83%;
+  margin: 0 auto;
+  text-align: left;
+  font-size: 15pt;
+  font-weight: 700;
+  line-height: 2.05;
+}
+.ens-cert-field {
+  display: grid;
+  grid-template-columns: 38mm 1fr;
+  align-items: baseline;
+}
+.ens-cert-label {
+  white-space: pre;
+  letter-spacing: 0.7mm;
+}
+.ens-cert-statement {
+  position: relative;
+  z-index: 1;
+  margin: 21mm auto 0;
+  font-size: 14.5pt;
+  font-weight: 700;
+  line-height: 1.9;
+}
+.ens-cert-date {
+  position: relative;
+  z-index: 1;
+  margin-top: 17mm;
+  font-size: 15pt;
+  font-weight: 700;
+  word-spacing: 4mm;
+}
+.ens-cert-issuer {
+  position: relative;
+  z-index: 1;
+  margin-top: 16mm;
+  font-size: 17pt;
+  font-weight: 700;
+  letter-spacing: 0.5mm;
+  white-space: nowrap;
+}
+.ens-cert-seal {
+  display: inline-flex;
+  width: 21mm;
+  height: 21mm;
+  margin-left: -2mm;
+  align-items: center;
+  justify-content: center;
+  border: 1.1mm double #a51f1f;
+  color: #a51f1f;
+  font-size: 9pt;
+  line-height: 1.15;
+  vertical-align: middle;
+  transform: rotate(-3deg);
+}
+.ens-review-title {
+  text-align: center;
+  font-size: 20pt;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2mm;
+  margin: 2mm 0 10mm;
+}
+.ens-review-section {
+  font-size: 12pt;
+  font-weight: 700;
+  margin: 5mm 0 2.5mm;
+}
+.ens-review-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 9.5pt;
+}
+.ens-review-table th,
+.ens-review-table td {
+  border: 0.35mm solid #111;
+  padding: 2.2mm 1.8mm;
+  text-align: center;
+  vertical-align: middle;
+}
+.ens-review-table th {
+  font-weight: 700;
+}
+
+/* ===== 원본 HTML 양식: 기술원 투입 현황 매트릭스 ===== */
+.ens-matrix-panel {
+  border: 1px solid #bfd0dc;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  overflow: hidden;
+}
+.ens-matrix-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px 8px;
+  border-bottom: 2px solid #e7eef3;
+}
+@media (min-width: 900px) {
+  .ens-matrix-head {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+}
+.ens-matrix-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  color: #004b87;
+}
+.ens-matrix-sub {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: #698091;
+}
+.ens-matrix-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.officeGroupTabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.officeGroupTabs button {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid #9eb4c3;
+  border-radius: 5px;
+  background: #fff;
+  color: #23475f;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.officeGroupTabs button.on {
+  background: #075185;
+  border-color: #075185;
+  color: #fff;
+}
+.matrixPrintActions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.matrixPrintBtn {
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid #9eb4c3;
+  border-radius: 5px;
+  background: #fff;
+  color: #23475f;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 24px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.matrixPrintBtn:hover {
+  background: #eef6fb;
+  border-color: #1683b8;
+  color: #075185;
+}
+.matrixPrintBtn.all {
+  background: #075185;
+  border-color: #075185;
+  color: #fff;
+}
+.matrixPrintBtn.all:hover {
+  background: #063e65;
+}
+.lgd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 8px 12px;
+  padding: 4px 7px;
+  border-radius: 3px;
+  background: #f6fafc;
+  font-size: 11px;
+  color: #475569;
+  line-height: 1.45;
+}
+.ens-matrix-msg {
+  margin: 0 12px 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+.ens-matrix-msg.err {
+  background: #fef2f2;
+  color: #dc2626;
+}
+.ens-matrix-msg.ok {
+  background: #ecfdf5;
+  color: #047857;
+}
+.ens-matrix-loading {
+  padding: 24px 14px;
+  font-size: 13px;
+  color: #64748b;
+}
+.ens-matrix-wrap {
+  width: 100%;
+  overflow: auto;
+  border-top: 1px solid #bfd0dc;
+  max-height: min(70vh, 720px);
+}
+#ens-matrix {
+  width: 100%;
+  min-width: 1100px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 10.5px;
+}
+#ens-matrix col.gradeCol {
+  width: 94px;
+}
+#ens-matrix col.sumCol {
+  width: 42px;
+}
+#ens-matrix col.officeCol {
+  width: auto;
+}
+#ens-matrix th {
+  background: #075185;
+  color: #fff;
+  padding: 6px 3px;
+  border: 1px solid #2775aa;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}
+#ens-matrix th.officeH {
+  background: #075185;
+}
+#ens-matrix .officeName {
+  display: block;
+  font-weight: 800;
+}
+#ens-matrix .officeStat {
+  display: block;
+  margin-top: 2px;
+  font-size: 9px;
+  font-weight: 500;
+  opacity: 0.92;
+}
+#ens-matrix thead tr:nth-child(2) th {
+  background: #164f7b;
+  font-size: 10px;
+  padding: 5px 3px;
+}
+#ens-matrix td {
+  padding: 3px;
+  border: 1px solid #d8e3eb;
+  vertical-align: top;
+  background: #fff;
+  line-height: 1.25;
+}
+#ens-matrix td.gradeC {
+  background: #edf4f8 !important;
+  color: #0b426f;
+  font-weight: 800;
+  text-align: center;
+  vertical-align: middle;
+  font-size: 10.5px;
+  padding: 4px;
+  border-right: 1px solid #bfd0dc;
+}
+#ens-matrix td.num {
+  text-align: center;
+  vertical-align: middle;
+  font-weight: 800;
+  font-size: 11px;
+  background: #f7fafc;
+  padding: 4px 2px;
+  color: #0f2b46;
+}
+#ens-matrix td.officeCell {
+  height: 38px;
+  padding: 3px;
+  background: #fff;
+}
+#ens-matrix tr:hover td.officeCell {
+  background: #f5fbfd;
+}
+#ens-matrix td.officeCell.tgt {
+  outline: 2px dashed #2563eb;
+  outline-offset: -3px;
+  background: #eff6ff !important;
+}
+#ens-matrix .cellPeople {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 2px;
+  min-height: 18px;
+}
+#ens-matrix .chip,
+.lgd .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  width: auto;
+  max-width: 100%;
+  min-height: 17px;
+  margin: 0;
+  padding: 1px 4px;
+  border: 1px solid #c3cfdb;
+  border-radius: 3px;
+  background: #fff;
+  font-size: 9.5px;
+  line-height: 14px;
+  cursor: default;
+  white-space: nowrap;
+  color: #0f172a;
+}
+#ens-matrix .chip[draggable="true"] {
+  cursor: grab;
+}
+#ens-matrix .chip[draggable="true"]:active {
+  cursor: grabbing;
+}
+#ens-matrix .chip.pq,
+.lgd .chip.pq {
+  border-color: #004b87;
+  font-weight: 700;
+}
+#ens-matrix .pqB,
+.lgd .pqB {
+  background: #004b87;
+  color: #fff;
+  border-radius: 3px;
+  font-size: 7px;
+  padding: 0 2px;
+  margin-left: 2px;
+  font-weight: 700;
+}
+#ens-matrix .chip.res,
+.lgd .chip.res {
+  background: #eaf5e2;
+  border-color: #3f9c35;
+  color: #2f6318;
+  font-weight: 700;
+}
+#ens-matrix .chip.disp,
+.lgd .chip.disp {
+  background: #fdf0dc;
+  border-color: #e08a00;
+  color: #8a5200;
+  font-weight: 700;
+}
+#ens-matrix .chip.techSupport,
+.lgd .chip.techSupport {
+  background: #fff7ed;
+  border-color: #f59e0b;
+  color: #9a3412;
+}
+#ens-matrix .chip.techSupport::before,
+.lgd .chip.techSupport::before {
+  content: "공무";
+  display: inline-flex;
+  align-items: center;
+  margin-right: 3px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: #f97316;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+#ens-matrix .chip.unreg {
+  background: #fff1f2;
+  border-color: #fda4af;
+  color: #9f1239;
+}
+#ens-matrix .cellFoot {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 3px;
+  margin-top: 2px;
+  padding-top: 2px;
+  border-top: 1px dotted #dbe5ec;
+  font-size: 8.5px;
+  color: #698091;
+  white-space: nowrap;
+}
+#ens-matrix .cellFoot b {
+  color: #0b426f;
+  font-size: 9.5px;
+}
+#ens-matrix .dNum.edit {
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  color: #0076b5;
+  border-bottom: 1px dashed #0076b5;
+  font: inherit;
+  font-weight: 800;
+}
+#ens-matrix .vac,
+.lgd .vac {
+  display: inline-block;
+  background: #d92929;
+  color: #fff;
+  border-radius: 3px;
+  font-size: 7.5px;
+  padding: 0 2px;
+  font-weight: 900;
+  line-height: 13px;
+}
+#ens-matrix .ovr {
+  display: inline-block;
+  background: #d97706;
+  color: #fff;
+  border-radius: 3px;
+  font-size: 7.5px;
+  padding: 0 2px;
+  font-weight: 900;
+  line-height: 13px;
+}
+#ens-matrix tr.resRow td.officeCell {
+  background: #f5fbf8;
+}
+#ens-matrix tr.resRow td.gradeC {
+  background: #e7f6f1 !important;
+  color: #237466;
+}
+#ens-matrix tr.unregRow td.gradeC {
+  background: #fce8e8 !important;
+  color: #9f1239;
+}
+#ens-matrix tr.unregRow td.officeCell {
+  background: #fffafa;
+}
+#ens-matrix .unregInfo {
+  display: block;
+  margin-top: 3px;
+  font-size: 8px;
+  color: #b45309;
+}
+#ens-matrix .unregEmpty,
+#ens-matrix .mut {
+  color: #cbd5e1;
+  font-size: 10px;
+}
+#ens-matrix tr.totRow td {
+  background: #e8f1f6 !important;
+  border-top: 2px solid #8bb3c9;
+  font-size: 10px;
+  font-weight: 800;
+  vertical-align: middle;
+  color: #0b426f;
+}
+#ens-matrix tr.totRow td.officeCell {
+  text-align: center;
+}
+#ens-matrix .resTot {
+  display: inline-block;
+  margin-left: 3px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #e9f6df;
+  border: 1px solid #b7d7a4;
+  font-size: 8px;
+  font-weight: 700;
+  color: #2f6318;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  .ens-cert-print-root,
+  .ens-cert-print-root * {
+    visibility: visible !important;
+  }
+  .ens-matrix-print-root,
+  .ens-matrix-print-root * {
+    visibility: visible !important;
+  }
+  .ens-cert-overlay {
+    position: static !important;
+    background: transparent !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  .ens-cert-toolbar {
+    display: none !important;
+  }
+  .ens-cert-page {
+    box-shadow: none !important;
+    page-break-after: always;
+  }
+  .ens-matrix-print-root {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    padding: 6mm !important;
+  }
+  .ens-matrix-print-root .printSheet {
+    page-break-after: always;
+    break-after: page;
+  }
+  .ens-matrix-print-root .printTitle {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 6px;
+  }
+  .ens-matrix-print-root .printTitle h1 {
+    font-size: 14pt;
+    color: #004b87;
+    margin: 0;
+  }
+  .ens-matrix-print-root #ens-matrix,
+  .ens-matrix-print-root .printMx {
+    width: 100% !important;
+    min-width: 0 !important;
+    border-collapse: collapse;
+    font-size: 7pt;
+  }
+  .ens-matrix-print-root th,
+  .ens-matrix-print-root td {
+    border: 0.3pt solid #334155 !important;
+    padding: 2px !important;
+  }
+  .ens-matrix-print-root .chip {
+    display: inline-block !important;
+    margin: 0.5px !important;
+    padding: 0 3px !important;
+    font-size: 6.5pt !important;
+  }
+  .ens-matrix-print-root .pqB {
+    display: none !important;
+  }
+  .ens-matrix-print-root .chip.pq {
+    border: 1px solid #e11d48 !important;
+    color: #9f1239 !important;
+    font-weight: 800 !important;
+  }
+  .ens-matrix-print-root .unregRow {
+    display: none !important;
+  }
+  .ens-matrix-print-root .dNum.edit {
+    border: none !important;
+    color: inherit !important;
+  }
+}
+
+.ens-matrix-print-root[aria-hidden="true"] {
+  display: none;
+}

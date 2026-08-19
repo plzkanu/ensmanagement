@@ -1,0 +1,12 @@
+modules = ["nodejs-22"]
+run = "npm run start"
+hidden = [".config", ".git", "generated-icon.png", "node_modules", ".next"]
+
+[deployment]
+run = ["npm", "run", "start"]
+build = ["npm", "run", "build"]
+deploymentTarget = "cloudrun"
+
+[[ports]]
+localPort = 3000
+externalPort = 80
