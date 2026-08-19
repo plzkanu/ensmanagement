@@ -3,10 +3,14 @@ import path from "path";
 import bcrypt from "bcryptjs";
 import { isSupabaseConfigured } from "@/lib/supabase/config";
 import { createServerClient } from "@/lib/supabase/server";
+import {
+  generateTempPassword,
+  validatePasswordPolicy,
+} from "./password-policy";
 import type { User, UserRole } from "./types";
 
-const DEFAULT_ADMIN_ID = "admin";
-const DEFAULT_ADMIN_PASSWORD = "admin123";
+const DEFAULT_ADMIN_ID = "hskim";
+const DEFAULT_ADMIN_PASSWORD = "hskim123";
 
 const RUNTIME_DIR = path.join(process.cwd(), "data", "runtime");
 const USERS_FILE = path.join(RUNTIME_DIR, "users.json");
@@ -19,6 +23,7 @@ interface EnsUserRow {
   department: string;
   office: string;
   active: boolean;
+  password_must_change?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -32,6 +37,7 @@ function mapUser(row: EnsUserRow): User {
     role: row.role,
     office: row.office ?? "",
     active: row.active,
+    passwordMustChange: row.password_must_change === true,
     createdAt: row.created_at,
   };
 }
@@ -52,6 +58,7 @@ async function defaultUsers(): Promise<User[]> {
       role: "admin",
       office: "",
       active: true,
+      passwordMustChange: false,
       createdAt: now,
     },
     {
@@ -62,6 +69,7 @@ async function defaultUsers(): Promise<User[]> {
       role: "manager",
       office: "월성1",
       active: true,
+      passwordMustChange: false,
       createdAt: now,
     },
   ];
@@ -86,10 +94,38 @@ function writeLocalUsers(users: User[]) {
     department: u.department,
     office: u.office,
     active: u.active,
+    password_must_change: u.passwordMustChange === true,
     created_at: u.createdAt,
     updated_at: new Date().toISOString(),
   }));
   fs.writeFileSync(USERS_FILE, JSON.stringify(rows, null, 2), "utf8");
+}
+
+async function persistUser(user: User) {
+  if (!isSupabaseConfigured()) {
+    const users = await seedLocalIfEmpty();
+    const idx = users.findIndex((u) => u.id === user.id);
+    if (idx < 0) throw new Error("사용자를 찾을 수 없습니다.");
+    users[idx] = user;
+    writeLocalUsers(users);
+    return;
+  }
+
+  const supabase = createServerClient();
+  const { error } = await supabase
+    .from("ensmgmt_users")
+    .update({
+      name: user.name,
+      department: user.department,
+      office: user.office,
+      role: user.role,
+      active: user.active,
+      password_hash: user.passwordHash,
+      password_must_change: user.passwordMustChange === true,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", user.id);
+  if (error) throw new Error(error.message);
 }
 
 async function seedLocalIfEmpty() {
@@ -103,7 +139,7 @@ async function seedLocalIfEmpty() {
 async function seedSupabaseIfEmpty() {
   const supabase = createServerClient();
   const { count, error: countError } = await supabase
-    .from("ens_users")
+    .from("ensmgmt_users")
     .select("*", { count: "exact", head: true });
 
   if (countError) {
@@ -112,7 +148,7 @@ async function seedSupabaseIfEmpty() {
   if ((count ?? 0) > 0) return;
 
   const seeded = await defaultUsers();
-  const { error } = await supabase.from("ens_users").insert(
+  const { error } = await supabase.from("ensmgmt_users").insert(
     seeded.map((u) => ({
       id: u.id,
       name: u.name,
@@ -121,6 +157,7 @@ async function seedSupabaseIfEmpty() {
       department: u.department,
       office: u.office,
       active: u.active,
+      password_must_change: u.passwordMustChange === true,
     })),
   );
   if (error) throw new Error(error.message);
@@ -134,7 +171,7 @@ export async function getAllUsers(): Promise<User[]> {
   await seedSupabaseIfEmpty();
   const supabase = createServerClient();
   const { data, error } = await supabase
-    .from("ens_users")
+    .from("ensmgmt_users")
     .select("*")
     .order("id", { ascending: true });
   if (error) throw new Error(error.message);
@@ -149,7 +186,7 @@ export async function findUserById(id: string): Promise<User | null> {
 
   const supabase = createServerClient();
   const { data, error } = await supabase
-    .from("ens_users")
+    .from("ensmgmt_users")
     .select("*")
     .eq("id", id.trim().toLowerCase())
     .maybeSingle();
@@ -175,7 +212,6 @@ export async function verifyUserCredentials(
 
 export interface CreateUserInput {
   id: string;
-  password: string;
   name: string;
   department?: string;
   office?: string;
@@ -183,17 +219,18 @@ export interface CreateUserInput {
   active?: boolean;
 }
 
-export async function createUser(input: CreateUserInput): Promise<User> {
+/** 사용자 생성 + 임시 비밀번호 (최초 로그인 시 변경 강제) */
+export async function createUserWithTempPassword(
+  input: CreateUserInput,
+): Promise<{ user: User; temporaryPassword: string }> {
   const normalizedId = input.id.trim().toLowerCase();
   if (!normalizedId) throw new Error("아이디를 입력해 주세요.");
-  if (input.password.length < 6) {
-    throw new Error("비밀번호는 6자 이상이어야 합니다.");
-  }
 
   const existing = await findUserById(normalizedId);
   if (existing) throw new Error("이미 사용 중인 아이디입니다.");
 
-  const passwordHash = await bcrypt.hash(input.password, 10);
+  const temporaryPassword = generateTempPassword();
+  const passwordHash = await bcrypt.hash(temporaryPassword, 10);
   const now = new Date().toISOString();
   const user: User = {
     id: normalizedId,
@@ -203,6 +240,7 @@ export async function createUser(input: CreateUserInput): Promise<User> {
     office: input.office?.trim() ?? "",
     role: input.role,
     active: input.active ?? true,
+    passwordMustChange: true,
     createdAt: now,
   };
 
@@ -210,11 +248,11 @@ export async function createUser(input: CreateUserInput): Promise<User> {
     const users = await seedLocalIfEmpty();
     users.push(user);
     writeLocalUsers(users);
-    return user;
+    return { user, temporaryPassword };
   }
 
   const supabase = createServerClient();
-  const { error } = await supabase.from("ens_users").insert({
+  const { error } = await supabase.from("ensmgmt_users").insert({
     id: user.id,
     name: user.name,
     password_hash: user.passwordHash,
@@ -222,9 +260,10 @@ export async function createUser(input: CreateUserInput): Promise<User> {
     department: user.department,
     office: user.office,
     active: user.active,
+    password_must_change: true,
   });
   if (error) throw new Error(error.message);
-  return user;
+  return { user, temporaryPassword };
 }
 
 export async function updateUser(
@@ -235,7 +274,6 @@ export async function updateUser(
     office: string;
     role: UserRole;
     active: boolean;
-    password: string;
   }>,
 ): Promise<User> {
   const user = await findUserById(id);
@@ -246,36 +284,72 @@ export async function updateUser(
   if (patch.office !== undefined) user.office = patch.office.trim();
   if (patch.role !== undefined) user.role = patch.role;
   if (patch.active !== undefined) user.active = patch.active;
-  if (patch.password) {
-    if (patch.password.length < 6) {
-      throw new Error("비밀번호는 6자 이상이어야 합니다.");
-    }
-    user.passwordHash = await bcrypt.hash(patch.password, 10);
+
+  await persistUser(user);
+  return user;
+}
+
+/** 관리자: 타인 계정 비밀번호 초기화 (임시 비밀번호 발급) */
+export async function resetUserPassword(
+  id: string,
+): Promise<{ temporaryPassword: string }> {
+  const user = await findUserById(id);
+  if (!user) throw new Error("사용자를 찾을 수 없습니다.");
+
+  const temporaryPassword = generateTempPassword();
+  user.passwordHash = await bcrypt.hash(temporaryPassword, 10);
+  user.passwordMustChange = true;
+  await persistUser(user);
+  return { temporaryPassword };
+}
+
+/**
+ * 로그인된 사용자 본인 비밀번호 변경
+ * (관리자 본인 변경 등 — 정책 검증, must_change 해제)
+ */
+export async function changeOwnPassword(
+  userId: string,
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  const user = await verifyUserCredentials(userId, currentPassword);
+  if (!user) throw new Error("현재 비밀번호가 올바르지 않습니다.");
+
+  const policyError = validatePasswordPolicy(newPassword);
+  if (policyError) throw new Error(policyError);
+  if (currentPassword === newPassword) {
+    throw new Error("현재 비밀번호와 다른 비밀번호를 입력해 주세요.");
   }
 
-  if (!isSupabaseConfigured()) {
-    const users = await seedLocalIfEmpty();
-    const idx = users.findIndex((u) => u.id === user.id);
-    if (idx < 0) throw new Error("사용자를 찾을 수 없습니다.");
-    users[idx] = user;
-    writeLocalUsers(users);
-    return user;
+  user.passwordHash = await bcrypt.hash(newPassword, 10);
+  user.passwordMustChange = false;
+  await persistUser(user);
+}
+
+/**
+ * 임시 비밀번호 로그인 후 강제 변경 (세션 없음)
+ * 성공 시 변경된 User 반환 → 호출측에서 세션 발급
+ */
+export async function completeForcedPasswordChange(
+  userId: string,
+  currentPassword: string,
+  newPassword: string,
+): Promise<User> {
+  const user = await verifyUserCredentials(userId, currentPassword);
+  if (!user) throw new Error("현재 비밀번호가 올바르지 않습니다.");
+  if (!user.passwordMustChange) {
+    throw new Error("비밀번호 변경이 필요하지 않은 계정입니다.");
   }
 
-  const supabase = createServerClient();
-  const { error } = await supabase
-    .from("ens_users")
-    .update({
-      name: user.name,
-      department: user.department,
-      office: user.office,
-      role: user.role,
-      active: user.active,
-      password_hash: user.passwordHash,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("id", user.id);
-  if (error) throw new Error(error.message);
+  const policyError = validatePasswordPolicy(newPassword);
+  if (policyError) throw new Error(policyError);
+  if (currentPassword === newPassword) {
+    throw new Error("임시 비밀번호와 다른 비밀번호를 입력해 주세요.");
+  }
+
+  user.passwordHash = await bcrypt.hash(newPassword, 10);
+  user.passwordMustChange = false;
+  await persistUser(user);
   return user;
 }
 
@@ -291,6 +365,8 @@ export async function deleteUser(id: string): Promise<void> {
   }
 
   const supabase = createServerClient();
-  const { error } = await supabase.from("ens_users").delete().eq("id", id);
+  const { error } = await supabase.from("ensmgmt_users").delete().eq("id", id);
   if (error) throw new Error(error.message);
 }
+
+export { DEFAULT_ADMIN_ID };

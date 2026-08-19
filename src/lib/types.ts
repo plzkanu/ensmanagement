@@ -10,6 +10,8 @@ export interface User {
   /** manager일 때 담당 사업소 (예: 월성1) */
   office: string;
   active: boolean;
+  /** 임시/초기화 비밀번호 — 로그인 시 변경 강제 */
+  passwordMustChange?: boolean;
   createdAt: string;
 }
 
@@ -20,6 +22,7 @@ export interface UserPublic {
   role: UserRole;
   office: string;
   active: boolean;
+  passwordMustChange: boolean;
   createdAt: string;
 }
 
@@ -39,6 +42,7 @@ export function toPublicUser(user: User): UserPublic {
     role: user.role,
     office: user.office ?? "",
     active: user.active,
+    passwordMustChange: user.passwordMustChange === true,
     createdAt: user.createdAt,
   };
 }

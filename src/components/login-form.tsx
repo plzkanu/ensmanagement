@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, useState } from "react";
+import { ForcePasswordChangeModal } from "@/components/force-password-change-modal";
 
 export function LoginForm() {
   const router = useRouter();
@@ -11,7 +12,17 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [forceChange, setForceChange] = useState<{
+    userId: string;
+    currentPassword: string;
+  } | null>(null);
   const idleLogout = searchParams.get("reason") === "idle";
+
+  function goDashboard() {
+    const from = searchParams.get("from");
+    router.push(from && from.startsWith("/dashboard") ? from : "/dashboard");
+    router.refresh();
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -34,18 +45,26 @@ export function LoginForm() {
         }),
       });
 
-      const data = (await response.json()) as { error?: string };
+      const data = (await response.json()) as {
+        error?: string;
+        mustChangePassword?: boolean;
+        userId?: string;
+      };
 
       if (!response.ok) {
         setError(data.error ?? "로그인에 실패했습니다.");
         return;
       }
 
-      const from = searchParams.get("from");
-      router.push(
-        from && from.startsWith("/dashboard") ? from : "/dashboard",
-      );
-      router.refresh();
+      if (data.mustChangePassword && data.userId) {
+        setForceChange({
+          userId: data.userId,
+          currentPassword: password,
+        });
+        return;
+      }
+
+      goDashboard();
     } catch {
       setError("로그인 처리 중 오류가 발생했습니다.");
     } finally {
@@ -136,13 +155,22 @@ export function LoginForm() {
         </form>
 
         <p className="mt-5 text-center text-xs text-slate-400">
-          초기 계정: admin / admin123
+          관리자 계정으로 로그인해 주세요.
         </p>
       </div>
 
       <p className="mt-6 text-xs text-slate-400">
         © SOOSAN E&amp;S. All rights reserved.
       </p>
+
+      {forceChange ? (
+        <ForcePasswordChangeModal
+          userId={forceChange.userId}
+          currentPassword={forceChange.currentPassword}
+          onCancel={() => setForceChange(null)}
+          onSuccess={goDashboard}
+        />
+      ) : null}
     </div>
   );
 }

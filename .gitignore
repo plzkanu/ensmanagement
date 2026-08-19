@@ -35,6 +35,9 @@ yarn-error.log*
 # local runtime data (users etc.)
 /data/runtime/
 
+# generated CSV/JSON exports
+/data/export/
+
 # vercel
 .vercel
 

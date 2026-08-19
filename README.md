@@ -13,7 +13,8 @@
 | DB | 로컬 파일 스토어 **또는** Supabase PostgreSQL |
 | UI | 한국어, SOOSAN 네이비 브랜드 (`#004b87`) |
 
-입찰·견적 시스템의 [UI/UX 가이드](../bidding/docs/UI-UX-가이드.md), [인프라 가이드](../bidding/docs/인프라-아키텍처-가이드.md) 패턴을 따릅니다.
+입찰·견적 시스템의 UI/UX·인프라 패턴을 따릅니다.  
+본 저장소 문서는 [docs/인프라-아키텍처-가이드.md](./docs/인프라-아키텍처-가이드.md)를 참고하세요.
 
 ## 주요 화면
 
@@ -48,23 +49,29 @@ npm run seed:extract
 
 추출 결과 예: 정비원 477명, 자격 301건, 프로젝트 19건 등.
 
-## Supabase (배포용)
+## Supabase (로컬·배포)
 
-1. Supabase 프로젝트 생성
-2. SQL Editor에서 `supabase/migrations/` 순서대로 실행
-3. `.env.local` / Replit Secrets에 설정:
+입찰 시스템과 **동일 Supabase 프로젝트**를 쓰며, 테이블은 `ensmgmt_*` 접두사로 분리합니다.
 
-```env
-AUTH_SECRET=...
-NEXT_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
-SUPABASE_SERVICE_ROLE_KEY=...
+### 1회 설정
+
+1. `.env.local`에 URL / Service Role / `AUTH_SECRET` / (필요 시) `SUPABASE_SSL_VERIFY=0`
+2. [Supabase SQL Editor](https://supabase.com/dashboard)에서 `supabase/apply-all-migrations.sql` 실행
+3. 로컬 데이터 이관:
+
+```bash
+npm run migrate:supabase
 ```
 
-테이블 접두사 `ens_*`로 다른 앱과 충돌을 피합니다.
+4. `npm run dev` → `hskim` / `hskim123` 로그인
+
+이후 앱 데이터는 `ensmgmt_app_snapshots`(label=`default`)에 저장되고, 로컬 `data/runtime/`에는 캐시 복사본이 남습니다.
+
+상세: [docs/인프라-아키텍처-가이드.md](./docs/인프라-아키텍처-가이드.md)
 
 ## 배포 (GitHub → Replit)
 
-입찰 시스템과 동일:
+상세 절차·Secrets·장애 대응: [docs/배포-가이드.md](./docs/배포-가이드.md)
 
 ```bash
 git push origin master
@@ -103,6 +110,9 @@ src/
 data/
   seed/          # 백업에서 추출한 시드
   runtime/       # 로컬 런타임 (gitignore)
+docs/
+  인프라-아키텍처-가이드.md
+  배포-가이드.md
 supabase/migrations/
 scripts/extract-seed.mjs
 ```

@@ -3,6 +3,8 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useState } from "react";
+import { ChangeOwnPasswordModal } from "@/components/change-own-password-modal";
 import { LogoutButton } from "@/components/logout-button";
 import { mainNavItems } from "@/lib/nav";
 import type { SessionUser } from "@/lib/types";
@@ -23,6 +25,7 @@ function isNavActive(pathname: string, href: string) {
 
 export function AppSidebar({ user }: AppSidebarProps) {
   const pathname = usePathname();
+  const [showPasswordModal, setShowPasswordModal] = useState(false);
   const items = mainNavItems.filter(
     (item) => !item.adminOnly || user.role === "admin",
   );
@@ -33,15 +36,15 @@ export function AppSidebar({ user }: AppSidebarProps) {
       <div className="border-b border-white/8 px-[18px] pt-5 pb-4">
         <Link
           href="/dashboard"
-          className="inline-flex rounded-lg bg-white px-2.5 py-2"
+          className="flex w-full items-center justify-center rounded-lg bg-white px-3 py-2.5"
           aria-label="대시보드 홈"
         >
           <Image
             src="/soosan-bi.png"
             alt="수산이앤에스 SOOSAN"
-            width={140}
-            height={32}
-            className="h-8 w-auto object-contain"
+            width={200}
+            height={46}
+            className="h-auto w-full object-contain"
             priority
           />
         </Link>
@@ -80,7 +83,13 @@ export function AppSidebar({ user }: AppSidebarProps) {
       </nav>
 
       <div className="border-t border-white/8 px-[18px] py-3.5">
-        <div className="flex items-center gap-2.5">
+        <button
+          type="button"
+          onClick={() => setShowPasswordModal(true)}
+          className="flex w-full items-center gap-2.5 rounded-lg p-1.5 text-left transition hover:bg-white/8 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+          title="비밀번호 변경"
+          aria-label={`${user.name} — 비밀번호 변경`}
+        >
           <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#1E5FD4] text-[13px] font-bold text-white">
             {initial}
           </div>
@@ -93,10 +102,18 @@ export function AppSidebar({ user }: AppSidebarProps) {
                 .filter(Boolean)
                 .join(" · ")}
             </p>
+            <p className="mt-0.5 text-[10px] text-white/45">비밀번호 변경</p>
           </div>
-        </div>
+        </button>
         <LogoutButton />
       </div>
+
+      {showPasswordModal ? (
+        <ChangeOwnPasswordModal
+          userName={user.name}
+          onClose={() => setShowPasswordModal(false)}
+        />
+      ) : null}
     </aside>
   );
 }

@@ -37,6 +37,9 @@ import {
   buildPortableHtml,
   nextPortableVersion,
 } from "./portable-export";
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { createServerClient } from "@/lib/supabase/server";
+import { formatSupabaseNetworkError } from "@/lib/supabase/fetch";
 
 const SEED_FILE = path.join(process.cwd(), "data", "seed", "app-data.json");
 const RUNTIME_FILE = path.join(
@@ -45,6 +48,10 @@ const RUNTIME_FILE = path.join(
   "runtime",
   "app-data.json",
 );
+const SNAPSHOT_LABEL = "default";
+
+/** 요청 간 재사용 — Supabase/파일에서 로드한 스냅샷 */
+let memoryCache: AppData | null = null;
 
 function emptyData(): AppData {
   return {
@@ -81,29 +88,124 @@ function readJson(file: string): AppData | null {
   }
 }
 
-/** 런타임 데이터가 없으면 시드에서 복사 */
-export function loadAppData(): AppData {
-  ensureRuntimeDir();
-  const runtime = readJson(RUNTIME_FILE);
-  if (runtime) return runtime;
-
-  const seed = readJson(SEED_FILE);
-  if (seed) {
-    fs.writeFileSync(RUNTIME_FILE, JSON.stringify(seed), "utf8");
-    return seed;
-  }
-  return emptyData();
+function normalizeAppData(raw: AppData | null | undefined): AppData {
+  if (!raw || typeof raw !== "object") return emptyData();
+  return {
+    ...emptyData(),
+    ...raw,
+    roster: raw.roster || [],
+    languages: raw.languages || {},
+    transfers: (raw.transfers || []) as OfficeTransferPending[],
+    exits: (raw.exits || []) as EmployeeExitPending[],
+    retired: raw.retired || [],
+    dashboardData: raw.dashboardData || {},
+    projects: raw.projects || [],
+    works: raw.works || [],
+    requests: raw.requests || [],
+    dispatch: raw.dispatch || {},
+    dispatchHistory: raw.dispatchHistory || [],
+    log: raw.log || [],
+    qualifications: raw.qualifications || [],
+    qualRequests: (raw.qualRequests || []) as QualRequest[],
+    empNotes: raw.empNotes || {},
+    empNA: raw.empNA || {},
+    employmentHistory: raw.employmentHistory || [],
+  };
 }
 
-export function saveAppData(data: AppData) {
+function writeLocalRuntime(data: AppData) {
   ensureRuntimeDir();
   fs.writeFileSync(RUNTIME_FILE, JSON.stringify(data), "utf8");
 }
 
-export function mutateAppData(mutator: (data: AppData) => void): AppData {
-  const data = loadAppData();
+async function loadFromSupabase(): Promise<AppData | null> {
+  const supabase = createServerClient();
+  const { data, error } = await supabase
+    .from("ensmgmt_app_snapshots")
+    .select("payload")
+    .eq("label", SNAPSHOT_LABEL)
+    .maybeSingle();
+  if (error) {
+    throw new Error(formatSupabaseNetworkError(error.message));
+  }
+  if (!data?.payload) return null;
+  return normalizeAppData(data.payload as AppData);
+}
+
+async function saveToSupabase(data: AppData) {
+  const supabase = createServerClient();
+  const { error } = await supabase.from("ensmgmt_app_snapshots").upsert(
+    {
+      label: SNAPSHOT_LABEL,
+      payload: data,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "label" },
+  );
+  if (error) {
+    throw new Error(formatSupabaseNetworkError(error.message));
+  }
+}
+
+export function invalidateAppDataCache() {
+  memoryCache = null;
+}
+
+/** 런타임 데이터가 없으면 시드에서 복사. Supabase 설정 시 클라우드가 원본. */
+export async function loadAppData(): Promise<AppData> {
+  if (memoryCache) return memoryCache;
+
+  if (isSupabaseConfigured()) {
+    try {
+      const remote = await loadFromSupabase();
+      if (remote) {
+        memoryCache = remote;
+        writeLocalRuntime(remote);
+        return memoryCache;
+      }
+      const seed = normalizeAppData(readJson(SEED_FILE) || emptyData());
+      await saveToSupabase(seed);
+      writeLocalRuntime(seed);
+      memoryCache = seed;
+      return memoryCache;
+    } catch (error) {
+      // 테이블 미생성 등 — 로컬로 폴백하지 않고 원인을 드러냄
+      throw error;
+    }
+  }
+
+  ensureRuntimeDir();
+  const runtime = readJson(RUNTIME_FILE);
+  if (runtime) {
+    memoryCache = normalizeAppData(runtime);
+    return memoryCache;
+  }
+
+  const seed = readJson(SEED_FILE);
+  if (seed) {
+    const normalized = normalizeAppData(seed);
+    writeLocalRuntime(normalized);
+    memoryCache = normalized;
+    return memoryCache;
+  }
+  memoryCache = emptyData();
+  return memoryCache;
+}
+
+export async function saveAppData(data: AppData) {
+  memoryCache = data;
+  if (isSupabaseConfigured()) {
+    await saveToSupabase(data);
+  }
+  writeLocalRuntime(data);
+}
+
+export async function mutateAppData(
+  mutator: (data: AppData) => void,
+): Promise<AppData> {
+  const data = await loadAppData();
   mutator(data);
-  saveAppData(data);
+  await saveAppData(data);
   return data;
 }
 
@@ -175,13 +277,13 @@ function nextNumericId(items: Array<{ id?: number }>, fallback: number) {
   return Math.max(max + 1, fallback);
 }
 
-export function updateWorker(
+export async function updateWorker(
   empNo: string,
   patch: Partial<Worker>,
   actorName: string,
-): Worker {
+): Promise<Worker> {
   let updated: Worker | null = null;
-  mutateAppData((data) => {
+  await mutateAppData((data) => {
     const idx = data.roster.findIndex(
       (w) => String(w.empNo) === String(empNo),
     );
@@ -202,13 +304,13 @@ export function updateWorker(
   return updated!;
 }
 
-export function upsertQualification(
+export async function upsertQualification(
   input: Qualification,
   actorName: string,
   recordId?: string,
-): Qualification {
+): Promise<Qualification> {
   let saved: Qualification | null = null;
-  mutateAppData((data) => {
+  await mutateAppData((data) => {
     const id =
       recordId ||
       input._recordId ||
@@ -249,8 +351,8 @@ export function upsertQualification(
   return saved!;
 }
 
-export function deleteQualification(recordId: string, actorName: string) {
-  mutateAppData((data) => {
+export async function deleteQualification(recordId: string, actorName: string) {
+  await mutateAppData((data) => {
     const idx = data.qualifications.findIndex(
       (q) => String(q._recordId) === String(recordId),
     );
@@ -263,7 +365,7 @@ export function deleteQualification(recordId: string, actorName: string) {
   });
 }
 
-export function upsertProject(
+export async function upsertProject(
   input: Partial<ProjectSchedule> & {
     n: string;
     o: string;
@@ -271,9 +373,9 @@ export function upsertProject(
     e: string;
   },
   actorName: string,
-): ProjectSchedule {
+): Promise<ProjectSchedule> {
   let saved: ProjectSchedule | null = null;
-  mutateAppData((data) => {
+  await mutateAppData((data) => {
     if (input.id) {
       const idx = data.projects.findIndex((p) => p.id === input.id);
       if (idx < 0) throw new Error("프로젝트를 찾을 수 없습니다.");
@@ -302,7 +404,7 @@ export function upsertProject(
   return saved!;
 }
 
-export function createWorkRequest(
+export async function createWorkRequest(
   input: {
     n: string;
     o?: string;
@@ -314,9 +416,9 @@ export function createWorkRequest(
     managerComment?: string;
   },
   actorName: string,
-): WorkRequest {
+): Promise<WorkRequest> {
   let saved: WorkRequest | null = null;
-  mutateAppData((data) => {
+  await mutateAppData((data) => {
     const id = nextNumericId(data.works, 8000);
     saved = {
       id,
@@ -337,7 +439,7 @@ export function createWorkRequest(
   return saved!;
 }
 
-export function createApprovalRequest(
+export async function createApprovalRequest(
   input: {
     to: string;
     from: string;
@@ -346,9 +448,9 @@ export function createApprovalRequest(
     period?: string;
   },
   actorName: string,
-): ApprovalRequest {
+): Promise<ApprovalRequest> {
   let saved: ApprovalRequest | null = null;
-  mutateAppData((data) => {
+  await mutateAppData((data) => {
     const id = nextNumericId(data.requests, 1);
     saved = {
       id,
@@ -368,13 +470,13 @@ export function createApprovalRequest(
   return saved!;
 }
 
-export function setApprovalStatus(
+export async function setApprovalStatus(
   id: number,
   status: "승인" | "반려" | "취소",
   actorName: string,
-): ApprovalRequest {
+): Promise<ApprovalRequest> {
   let saved: ApprovalRequest | null = null;
-  mutateAppData((data) => {
+  await mutateAppData((data) => {
     const idx = data.requests.findIndex((r) => r.id === id);
     if (idx < 0) throw new Error("요청을 찾을 수 없습니다.");
     data.requests[idx] = { ...data.requests[idx], status };
@@ -423,14 +525,14 @@ export function setApprovalStatus(
   return saved!;
 }
 
-export function assignWorkersToWork(
+export async function assignWorkersToWork(
   workId: number,
   picks: Array<{ empNo: string; person: string; office: string }>,
   actor: { name: string; role: string; office: string },
   cond?: string,
-): { work: WorkRequest; created: number } {
+): Promise<{ work: WorkRequest; created: number }> {
   let result: { work: WorkRequest; created: number } | null = null;
-  mutateAppData((data) => {
+  await mutateAppData((data) => {
     const work = data.works.find((w) => w.id === workId);
     if (!work) throw new Error("공사 요청을 찾을 수 없습니다.");
     work.assignments = work.assignments || [];
@@ -493,12 +595,12 @@ export function assignWorkersToWork(
   return result!;
 }
 
-export function removeWorkAssignment(
+export async function removeWorkAssignment(
   workId: number,
   empNo: string,
   actorName: string,
 ) {
-  mutateAppData((data) => {
+  await mutateAppData((data) => {
     const work = data.works.find((w) => w.id === workId);
     if (!work) throw new Error("공사 요청을 찾을 수 없습니다.");
     work.assignments = work.assignments || [];
@@ -526,7 +628,7 @@ export function removeWorkAssignment(
   });
 }
 
-export function findAssignmentCandidates(
+export async function findAssignmentCandidates(
   data: AppData,
   opts: {
     office?: string;
@@ -596,7 +698,7 @@ function employmentYearsLocal(data: AppData, empNo: string) {
   return days / 365.25;
 }
 
-export function importWorkers(
+export async function importWorkers(
   workers: Worker[],
   actorName: string,
   mode: "merge" | "replace" = "merge",
@@ -608,7 +710,7 @@ export function importWorkers(
     exitPending: 0,
     transferPending: 0,
   };
-  mutateAppData((data) => {
+  await mutateAppData((data) => {
     const previous = [...data.roster];
     let nextRoster: Worker[];
 
@@ -683,15 +785,16 @@ export function importWorkers(
   return result;
 }
 
-export function resetRuntimeFromSeed() {
-  ensureRuntimeDir();
+export async function resetRuntimeFromSeed() {
   const seed = readJson(SEED_FILE);
   if (!seed) throw new Error("시드 데이터가 없습니다. npm run seed:extract 실행");
-  fs.writeFileSync(RUNTIME_FILE, JSON.stringify(seed), "utf8");
-  return getDashboardSummary(seed);
+  const normalized = normalizeAppData(seed);
+  invalidateAppDataCache();
+  await saveAppData(normalized);
+  return getDashboardSummary(normalized);
 }
 
-export function updateMatrixDesign(
+export async function updateMatrixDesign(
   office: string,
   grade: string,
   design: number,
@@ -700,7 +803,7 @@ export function updateMatrixDesign(
   if (!Number.isFinite(design) || design < 0) {
     throw new Error("설계인원은 0 이상이어야 합니다.");
   }
-  mutateAppData((data) => {
+  await mutateAppData((data) => {
     const cell = ensureMatrixCell(data, office, grade);
     const prev = cell.d;
     cell.d = design;
@@ -711,7 +814,7 @@ export function updateMatrixDesign(
   });
 }
 
-export function moveMatrixWorker(
+export async function moveMatrixWorker(
   input: {
     empNo: string;
     name: string;
@@ -739,7 +842,7 @@ export function moveMatrixWorker(
     throw new Error("본인 사업소 인력만 이동할 수 있습니다.");
   }
 
-  mutateAppData((data) => {
+  await mutateAppData((data) => {
     if (input.fromGrade === "미등록") {
       if (input.toGrade === "미등록") return;
       const roster = data.roster.find(
@@ -814,13 +917,13 @@ export function moveMatrixWorker(
   });
 }
 
-export function updateWorkerLanguage(
+export async function updateWorkerLanguage(
   empNo: string,
   record: { type: string; value: string },
   actorName: string,
 ) {
   if (!empNo) throw new Error("사번이 필요합니다.");
-  mutateAppData((data) => {
+  await mutateAppData((data) => {
     const worker = data.roster.find((w) => String(w.empNo) === String(empNo));
     if (!worker) throw new Error("정비원을 찾을 수 없습니다.");
     data.languages = data.languages || {};
@@ -835,12 +938,12 @@ export function updateWorkerLanguage(
   });
 }
 
-export function setWorkerPq(
+export async function setWorkerPq(
   empNo: string,
   pq: boolean,
   actorName: string,
 ) {
-  mutateAppData((data) => {
+  await mutateAppData((data) => {
     const worker = data.roster.find((w) => String(w.empNo) === String(empNo));
     if (!worker) throw new Error("정비원을 찾을 수 없습니다.");
     worker.pq = pq;
@@ -865,10 +968,10 @@ export function setWorkerPq(
   });
 }
 
-export function replaceAppDataFromBackup(
+export async function replaceAppDataFromBackup(
   payload: unknown,
   actorName: string,
-): AppData {
+): Promise<AppData> {
   const parsed = payload as { data?: AppData; roster?: unknown };
   const next = (parsed?.data || parsed) as AppData;
   if (!next || !Array.isArray(next.roster)) {
@@ -893,12 +996,12 @@ export function replaceAppDataFromBackup(
     dispatch: next.dispatch || {},
   };
   appendLog(merged, `${actorName}: 백업 데이터 복원`);
-  saveAppData(merged);
+  await saveAppData(merged);
   return merged;
 }
 
-export function getWorkerDetail(empNo: string) {
-  const data = loadAppData();
+export async function getWorkerDetail(empNo: string) {
+  const data = await loadAppData();
   const worker = data.roster.find((w) => String(w.empNo) === String(empNo));
   if (!worker) throw new Error("정비원을 찾을 수 없습니다.");
   const language = data.languages?.[String(empNo)] || null;
@@ -923,8 +1026,8 @@ export function getWorkerDetail(empNo: string) {
   };
 }
 
-export function getPendingRosterChanges() {
-  const data = loadAppData();
+export async function getPendingRosterChanges() {
+  const data = await loadAppData();
   return {
     exits: (data.exits || []).filter((x) => x.status === "pending"),
     transfers: (data.transfers || []).filter((x) => !x.done),
@@ -932,8 +1035,8 @@ export function getPendingRosterChanges() {
   };
 }
 
-export function approveEmployeeExit(empNo: string, actorName: string) {
-  mutateAppData((data) => {
+export async function approveEmployeeExit(empNo: string, actorName: string) {
+  await mutateAppData((data) => {
     const x = (data.exits || []).find(
       (v) => v.status === "pending" && String(v.empNo) === String(empNo),
     );
@@ -978,8 +1081,8 @@ export function approveEmployeeExit(empNo: string, actorName: string) {
   });
 }
 
-export function rejectEmployeeExit(empNo: string, actorName: string) {
-  mutateAppData((data) => {
+export async function rejectEmployeeExit(empNo: string, actorName: string) {
+  await mutateAppData((data) => {
     const x = (data.exits || []).find(
       (v) => v.status === "pending" && String(v.empNo) === String(empNo),
     );
@@ -995,8 +1098,8 @@ export function rejectEmployeeExit(empNo: string, actorName: string) {
   });
 }
 
-export function executeOfficeTransfer(empNo: string, actorName: string) {
-  mutateAppData((data) => {
+export async function executeOfficeTransfer(empNo: string, actorName: string) {
+  await mutateAppData((data) => {
     const x = (data.transfers || []).find(
       (v) => !v.done && String(v.empNo) === String(empNo),
     );
@@ -1015,18 +1118,18 @@ export function executeOfficeTransfer(empNo: string, actorName: string) {
   });
 }
 
-export function executeAllOfficeTransfers(actorName: string) {
-  const data = loadAppData();
+export async function executeAllOfficeTransfers(actorName: string) {
+  const data = await loadAppData();
   const keys = (data.transfers || [])
     .filter((x) => !x.done)
     .map((x) => String(x.empNo));
   for (const empNo of keys) {
-    executeOfficeTransfer(empNo, actorName);
+    await executeOfficeTransfer(empNo, actorName);
   }
   return keys.length;
 }
 
-export function submitQualRequest(
+export async function submitQualRequest(
   input: {
     empNo: string;
     item: string;
@@ -1037,9 +1140,9 @@ export function submitQualRequest(
     files?: string[];
   },
   actor: { name: string; role: string; office: string },
-): QualRequest {
+): Promise<QualRequest> {
   let saved: QualRequest | null = null;
-  mutateAppData((data) => {
+  await mutateAppData((data) => {
     const emp = data.roster.find(
       (w) => String(w.empNo) === String(input.empNo),
     );
@@ -1089,12 +1192,12 @@ export function submitQualRequest(
   return saved!;
 }
 
-export function rejectQualRequest(
+export async function rejectQualRequest(
   id: number,
   reason: string,
   actorName: string,
 ) {
-  mutateAppData((data) => {
+  await mutateAppData((data) => {
     const r = (data.qualRequests || []).find((x) => Number(x.id) === Number(id));
     if (!r) throw new Error("신청을 찾을 수 없습니다.");
     if (r.status !== "검토중") throw new Error("검토중 신청만 반려할 수 있습니다.");
@@ -1105,7 +1208,7 @@ export function rejectQualRequest(
   });
 }
 
-export function finalizeQualIssue(
+export async function finalizeQualIssue(
   id: number,
   review: {
     acq: string;
@@ -1120,9 +1223,9 @@ export function finalizeQualIssue(
     note?: string;
   },
   actorName: string,
-): QualRequest {
+): Promise<QualRequest> {
   let saved: QualRequest | null = null;
-  mutateAppData((data) => {
+  await mutateAppData((data) => {
     const r = (data.qualRequests || []).find((x) => Number(x.id) === Number(id));
     if (!r) throw new Error("신청을 찾을 수 없습니다.");
     if (r.status === "발급") throw new Error("이미 발급 처리된 신청입니다.");
@@ -1249,8 +1352,8 @@ export function finalizeQualIssue(
   return saved!;
 }
 
-export function exportPortableBundle(actorName: string, note: string) {
-  const data = loadAppData();
+export async function exportPortableBundle(actorName: string, note: string) {
+  const data = await loadAppData();
   const v = nextPortableVersion(data);
   const meta = {
     company: "수산이앤에스",
@@ -1262,7 +1365,7 @@ export function exportPortableBundle(actorName: string, note: string) {
     author: actorName,
     note: note.trim() || "변경사항 미입력",
   };
-  mutateAppData((d) => {
+  await mutateAppData((d) => {
     d.meta = {
       ...(d.meta || {}),
       metadata: meta,
@@ -1272,7 +1375,7 @@ export function exportPortableBundle(actorName: string, note: string) {
     };
     appendLog(d, `${actorName}: 포터블 내보내기 ${meta.version} · ${meta.note}`);
   });
-  const fresh = loadAppData();
+  const fresh = await loadAppData();
   const html = buildPortableHtml(fresh, meta);
   const backup = {
     format: "ens-management-backup-v1",

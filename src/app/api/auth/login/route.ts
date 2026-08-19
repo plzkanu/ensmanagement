@@ -27,6 +27,14 @@ export async function POST(request: Request) {
       );
     }
 
+    if (user.passwordMustChange) {
+      return NextResponse.json({
+        mustChangePassword: true,
+        userId: user.id,
+        name: user.name,
+      });
+    }
+
     const response = NextResponse.json({
       user: {
         id: user.id,

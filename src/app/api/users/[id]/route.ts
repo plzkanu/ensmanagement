@@ -22,6 +22,16 @@ export async function PATCH(request: Request, context: RouteContext) {
       password?: string;
     };
 
+    if (body.password !== undefined) {
+      return NextResponse.json(
+        {
+          error:
+            "비밀번호는 직접 변경할 수 없습니다. 비밀번호 초기화를 사용하세요.",
+        },
+        { status: 400 },
+      );
+    }
+
     const user = await updateUser(id, body);
     return NextResponse.json({ user: toPublicUser(user) });
   } catch (error) {

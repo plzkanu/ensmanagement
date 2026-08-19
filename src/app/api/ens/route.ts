@@ -57,7 +57,7 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const section = searchParams.get("section") || "summary";
-    const data = loadAppData();
+    const data = await loadAppData();
 
     if (section === "summary") {
       const group = searchParams.get("group") || "원자력";
@@ -106,7 +106,7 @@ export async function GET(request: Request) {
       const q = searchParams.get("q") || undefined;
       const office = searchParams.get("office") || undefined;
       const workers = filterRoster(data, { q, office, activeOnly: false });
-      const pending = getPendingRosterChanges();
+      const pending = await getPendingRosterChanges();
       return NextResponse.json({
         workers,
         total: workers.length,
@@ -133,7 +133,7 @@ export async function GET(request: Request) {
     if (section === "candidates") {
       const workId = Number(searchParams.get("workId") || 0);
       const work = data.works.find((w) => w.id === workId);
-      const candidates = findAssignmentCandidates(data, {
+      const candidates = await findAssignmentCandidates(data, {
         office: searchParams.get("office") || undefined,
         q: searchParams.get("q") || undefined,
         grade: searchParams.get("grade") || undefined,
@@ -161,7 +161,7 @@ export async function GET(request: Request) {
           { status: 400 },
         );
       }
-      const detail = getWorkerDetail(empNo);
+      const detail = await getWorkerDetail(empNo);
       return NextResponse.json({ ...detail, me: session });
     }
 
@@ -263,7 +263,7 @@ export async function POST(request: Request) {
     if (action === "updateWorker") {
       const empNo = String(body.empNo || "");
       const patch = (body.patch || {}) as Partial<Worker>;
-      const data = loadAppData();
+      const data = await loadAppData();
       const current = data.roster.find((w) => String(w.empNo) === empNo);
       if (!current) {
         return NextResponse.json(
@@ -272,7 +272,7 @@ export async function POST(request: Request) {
         );
       }
       assertCanEditOffice(session, String(patch.office || current.office));
-      const worker = updateWorker(empNo, patch, session.name);
+      const worker = await updateWorker(empNo, patch, session.name);
       return NextResponse.json({ worker });
     }
 
@@ -285,7 +285,7 @@ export async function POST(request: Request) {
         );
       }
       assertCanEditOffice(session, qual.o);
-      const saved = upsertQualification(
+      const saved = await upsertQualification(
         qual,
         session.name,
         body.recordId ? String(body.recordId) : undefined,
@@ -295,7 +295,7 @@ export async function POST(request: Request) {
 
     if (action === "deleteQualification") {
       const recordId = String(body.recordId || "");
-      const data = loadAppData();
+      const data = await loadAppData();
       const current = data.qualifications.find(
         (q) => String(q._recordId) === recordId,
       );
@@ -306,7 +306,7 @@ export async function POST(request: Request) {
         );
       }
       assertCanEditOffice(session, current.o);
-      deleteQualification(recordId, session.name);
+      await deleteQualification(recordId, session.name);
       return NextResponse.json({ ok: true });
     }
 
@@ -330,7 +330,7 @@ export async function POST(request: Request) {
         );
       }
       assertCanEditOffice(session, project.o);
-      const saved = upsertProject(project, session.name);
+      const saved = await upsertProject(project, session.name);
       return NextResponse.json({ project: saved });
     }
 
@@ -351,7 +351,7 @@ export async function POST(request: Request) {
         );
       }
       if (work.office) assertCanEditOffice(session, work.office);
-      const saved = createWorkRequest(
+      const saved = await createWorkRequest(
         { ...work, applicant: session.name },
         session.name,
       );
@@ -373,7 +373,7 @@ export async function POST(request: Request) {
         );
       }
       assertCanEditOffice(session, req.from);
-      const saved = createApprovalRequest(req, session.name);
+      const saved = await createApprovalRequest(req, session.name);
       return NextResponse.json({ request: saved });
     }
 
@@ -386,7 +386,7 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
-      const data = loadAppData();
+      const data = await loadAppData();
       const current = data.requests.find((r) => r.id === id);
       if (!current) {
         return NextResponse.json(
@@ -400,7 +400,7 @@ export async function POST(request: Request) {
           { status: 403 },
         );
       }
-      const saved = setApprovalStatus(id, status, session.name);
+      const saved = await setApprovalStatus(id, status, session.name);
       return NextResponse.json({ request: saved });
     }
 
@@ -419,7 +419,7 @@ export async function POST(request: Request) {
           throw new Error("사업소가 없는 행은 관리자만 가져올 수 있습니다.");
         }
       }
-      const result = importWorkers(workers, session.name, mode);
+      const result = await importWorkers(workers, session.name, mode);
       return NextResponse.json({ result });
     }
 
@@ -437,7 +437,7 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
-      const data = loadAppData();
+      const data = await loadAppData();
       const work = data.works.find((w) => w.id === workId);
       if (!work) {
         return NextResponse.json(
@@ -447,7 +447,7 @@ export async function POST(request: Request) {
       }
       const project = data.projects.find((p) => p.id === work.ohId);
       if (project) assertCanEditOffice(session, project.o);
-      const result = assignWorkersToWork(
+      const result = await assignWorkersToWork(
         workId,
         picks,
         {
@@ -469,7 +469,7 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
-      const data = loadAppData();
+      const data = await loadAppData();
       const work = data.works.find((w) => w.id === workId);
       if (!work) {
         return NextResponse.json(
@@ -479,7 +479,7 @@ export async function POST(request: Request) {
       }
       const project = data.projects.find((p) => p.id === work.ohId);
       if (project) assertCanEditOffice(session, project.o);
-      removeWorkAssignment(workId, empNo, session.name);
+      await removeWorkAssignment(workId, empNo, session.name);
       return NextResponse.json({ ok: true });
     }
 
@@ -494,7 +494,7 @@ export async function POST(request: Request) {
         );
       }
       assertCanEditOffice(session, office);
-      updateMatrixDesign(office, grade, design, session.name);
+      await updateMatrixDesign(office, grade, design, session.name);
       return NextResponse.json({ ok: true });
     }
 
@@ -520,7 +520,7 @@ export async function POST(request: Request) {
         );
       }
       assertCanEditOffice(session, payload.fromOffice);
-      moveMatrixWorker(
+      await moveMatrixWorker(
         {
           empNo: String(payload.empNo || ""),
           name: payload.name,
@@ -548,7 +548,7 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
-      const data = loadAppData();
+      const data = await loadAppData();
       const worker = data.roster.find((w) => String(w.empNo) === empNo);
       if (!worker) {
         return NextResponse.json(
@@ -557,7 +557,7 @@ export async function POST(request: Request) {
         );
       }
       assertCanEditOffice(session, worker.office);
-      updateWorkerLanguage(empNo, { type, value }, session.name);
+      await updateWorkerLanguage(empNo, { type, value }, session.name);
       return NextResponse.json({ ok: true });
     }
 
@@ -570,7 +570,7 @@ export async function POST(request: Request) {
       }
       const empNo = String(body.empNo || "");
       const pq = Boolean(body.pq);
-      setWorkerPq(empNo, pq, session.name);
+      await setWorkerPq(empNo, pq, session.name);
       return NextResponse.json({ ok: true });
     }
 
@@ -581,7 +581,7 @@ export async function POST(request: Request) {
           { status: 403 },
         );
       }
-      approveEmployeeExit(String(body.empNo || ""), session.name);
+      await approveEmployeeExit(String(body.empNo || ""), session.name);
       return NextResponse.json({ ok: true });
     }
 
@@ -592,7 +592,7 @@ export async function POST(request: Request) {
           { status: 403 },
         );
       }
-      rejectEmployeeExit(String(body.empNo || ""), session.name);
+      await rejectEmployeeExit(String(body.empNo || ""), session.name);
       return NextResponse.json({ ok: true });
     }
 
@@ -603,7 +603,7 @@ export async function POST(request: Request) {
           { status: 403 },
         );
       }
-      executeOfficeTransfer(String(body.empNo || ""), session.name);
+      await executeOfficeTransfer(String(body.empNo || ""), session.name);
       return NextResponse.json({ ok: true });
     }
 
@@ -614,12 +614,12 @@ export async function POST(request: Request) {
           { status: 403 },
         );
       }
-      const count = executeAllOfficeTransfers(session.name);
+      const count = await executeAllOfficeTransfers(session.name);
       return NextResponse.json({ ok: true, count });
     }
 
     if (action === "submitQualRequest") {
-      const req = submitQualRequest(
+      const req = await submitQualRequest(
         {
           empNo: String(body.empNo || ""),
           item: String(body.item || ""),
@@ -647,7 +647,7 @@ export async function POST(request: Request) {
           { status: 403 },
         );
       }
-      rejectQualRequest(
+      await rejectQualRequest(
         Number(body.id),
         String(body.reason || "반려"),
         session.name,
@@ -680,7 +680,7 @@ export async function POST(request: Request) {
           { status: 400 },
         );
       }
-      const request = finalizeQualIssue(Number(body.id), review, session.name);
+      const request = await finalizeQualIssue(Number(body.id), review, session.name);
       return NextResponse.json({ request });
     }
 
@@ -691,7 +691,7 @@ export async function POST(request: Request) {
           { status: 403 },
         );
       }
-      const bundle = exportPortableBundle(
+      const bundle = await exportPortableBundle(
         session.name,
         String(body.note || ""),
       );
@@ -706,7 +706,7 @@ export async function POST(request: Request) {
         );
       }
       const summary = getDashboardSummary(
-        replaceAppDataFromBackup(body.backup, session.name),
+        await replaceAppDataFromBackup(body.backup, session.name),
       );
       return NextResponse.json({ ok: true, summary });
     }
@@ -714,7 +714,7 @@ export async function POST(request: Request) {
     if (action === "resetFromSeed") {
       const adminOrResponse = await requireApiAdmin();
       if (adminOrResponse instanceof NextResponse) return adminOrResponse;
-      const summary = resetRuntimeFromSeed();
+      const summary = await resetRuntimeFromSeed();
       return NextResponse.json({ ok: true, summary });
     }
 
@@ -750,7 +750,7 @@ export async function PUT(request: Request) {
         throw new Error("사업소가 없는 행은 관리자만 가져올 수 있습니다.");
       }
     }
-    const result = importWorkers(workers, session.name, mode);
+    const result = await importWorkers(workers, session.name, mode);
     return NextResponse.json({
       result,
       preview: workers.slice(0, 5),
