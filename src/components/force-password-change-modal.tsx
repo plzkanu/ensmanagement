@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useMemo, useState } from "react";
 import { PASSWORD_POLICY_HINT } from "@/lib/password-policy";
 
 interface ForcePasswordChangeModalProps {
@@ -21,9 +21,26 @@ export function ForcePasswordChangeModal({
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const mismatch =
+    confirmPassword.length > 0 && newPassword !== confirmPassword;
+  const canSubmit = useMemo(() => {
+    return (
+      newPassword.length > 0 &&
+      confirmPassword.length > 0 &&
+      newPassword === confirmPassword &&
+      !isSubmitting
+    );
+  }, [confirmPassword, isSubmitting, newPassword]);
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setError("");
+
+    if (newPassword !== confirmPassword) {
+      setError("새 비밀번호와 확인 비밀번호가 일치하지 않습니다.");
+      return;
+    }
+
     setIsSubmitting(true);
     try {
       const res = await fetch("/api/auth/complete-password-change", {
@@ -55,6 +72,9 @@ export function ForcePasswordChangeModal({
           이용할 수 있습니다.
         </p>
         <p className="mt-2 text-xs text-slate-500">{PASSWORD_POLICY_HINT}</p>
+        <p className="mt-1 text-xs text-slate-500">
+          새 비밀번호와 확인 비밀번호가 일치해야 변경됩니다.
+        </p>
 
         <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div>
@@ -80,8 +100,17 @@ export function ForcePasswordChangeModal({
               autoComplete="new-password"
               value={confirmPassword}
               onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-[#009ada] focus:ring-2 focus:ring-[#009ada]/20"
+              className={`w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 ${
+                mismatch
+                  ? "border-red-400 focus:border-red-500 focus:ring-red-200"
+                  : "border-slate-300 focus:border-[#009ada] focus:ring-[#009ada]/20"
+              }`}
             />
+            {mismatch ? (
+              <p className="mt-1 text-xs text-red-600">
+                새 비밀번호와 일치하지 않습니다.
+              </p>
+            ) : null}
           </div>
 
           {error ? (
@@ -100,8 +129,8 @@ export function ForcePasswordChangeModal({
             </button>
             <button
               type="submit"
-              disabled={isSubmitting}
-              className="rounded-lg bg-[#004b87] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#003a6b] disabled:opacity-60"
+              disabled={!canSubmit}
+              className="rounded-lg bg-[#004b87] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#003a6b] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {isSubmitting ? "변경 중..." : "변경 후 로그인"}
             </button>

@@ -9,6 +9,7 @@ import {
   type LanguageRecord,
 } from "@/lib/language";
 import { employmentYears } from "@/lib/schedule-ui";
+import type { EtisWorkerDetail } from "@/lib/etis/types";
 import type {
   EmploymentHistory,
   Qualification,
@@ -23,6 +24,7 @@ interface DetailResponse {
   dispatchHistory: unknown[];
   currentDispatch: { p?: string; s?: string; e?: string } | null;
   qualifications: Qualification[];
+  etis?: EtisWorkerDetail;
   me?: SessionUser;
   error?: string;
 }
@@ -324,6 +326,88 @@ export function WorkerDetailModal({
                     </tbody>
                   </table>
                 </div>
+              </div>
+
+              <div>
+                <h3 className="mb-2 text-sm font-semibold text-slate-800">
+                  엔지니어링협회
+                </h3>
+                {data.etis?.warning ? (
+                  <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    {data.etis.warning}
+                  </p>
+                ) : null}
+                {!data.etis?.profile ? (
+                  <p className="rounded-lg border border-slate-200 px-4 py-6 text-center text-sm text-slate-400">
+                    엔지니어링협회 등록 정보가 없습니다.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <div className="rounded-lg border border-slate-200 px-4 py-3">
+                        <p className="text-xs text-slate-500">협회 성명</p>
+                        <p className="mt-1 text-sm font-semibold text-slate-800">
+                          {data.etis.profile.name || "-"}
+                        </p>
+                      </div>
+                      <div className="rounded-lg border border-slate-200 px-4 py-3">
+                        <p className="text-xs text-slate-500">생년월일(앞6)</p>
+                        <p className="mt-1 text-sm font-semibold text-slate-800">
+                          {data.etis.profile.birthNumberFront || "-"}
+                        </p>
+                      </div>
+                      <div className="rounded-lg border border-slate-200 px-4 py-3">
+                        <p className="text-xs text-slate-500">협회 입사일</p>
+                        <p className="mt-1 text-sm font-semibold text-slate-800">
+                          {data.etis.profile.hireDate || "-"}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="overflow-x-auto rounded-lg border border-slate-200">
+                      <table className="min-w-full text-left text-sm">
+                        <thead className="bg-slate-50 text-xs text-slate-500 uppercase">
+                          <tr>
+                            <th className="px-4 py-2">전문분야</th>
+                            <th className="px-4 py-2">등급</th>
+                            <th className="px-4 py-2">상태</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {data.etis.profile.specialties.length === 0 ? (
+                            <tr>
+                              <td
+                                colSpan={3}
+                                className="px-4 py-6 text-center text-slate-400"
+                              >
+                                등록된 전문분야가 없습니다.
+                              </td>
+                            </tr>
+                          ) : (
+                            data.etis.profile.specialties.map((s) => (
+                              <tr key={s.id}>
+                                <td className="px-4 py-2 font-medium">
+                                  {s.specialtyName}
+                                </td>
+                                <td className="px-4 py-2">{s.gradeName}</td>
+                                <td className="px-4 py-2">
+                                  {s.isActive ? (
+                                    <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs text-emerald-700">
+                                      유효
+                                    </span>
+                                  ) : (
+                                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-500">
+                                      이력
+                                    </span>
+                                  )}
+                                </td>
+                              </tr>
+                            ))
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
               </div>
 
               <details className="rounded-lg border border-slate-200 px-4 py-3">

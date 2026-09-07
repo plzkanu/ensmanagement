@@ -1016,6 +1016,12 @@ export async function getWorkerDetail(empNo: string) {
   const quals = data.qualifications.filter(
     (q) => String(q.sn) === String(empNo),
   );
+
+  const { fetchEtisWorkerDetail } = await import(
+    "@/lib/etis/fetch-worker-specialties"
+  );
+  const etis = await fetchEtisWorkerDetail(empNo);
+
   return {
     worker,
     language,
@@ -1023,6 +1029,7 @@ export async function getWorkerDetail(empNo: string) {
     dispatchHistory,
     currentDispatch,
     qualifications: quals,
+    etis,
   };
 }
 
