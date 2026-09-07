@@ -4,6 +4,15 @@ import type { EtisSpecialtyRow, EtisWorkerDetail, EtisWorkerInfo } from "./types
 type SpecialtyJoin = { id: number; name: string } | null;
 type GradeJoin = { id: number; name: string } | null;
 
+function asNamedJoin(
+  value: { id?: number; name?: string } | { id?: number; name?: string }[] | null | undefined,
+): { id: number; name: string } | null {
+  if (!value) return null;
+  const row = Array.isArray(value) ? value[0] : value;
+  if (!row || row.name == null) return null;
+  return { id: Number(row.id), name: String(row.name) };
+}
+
 /** 사번 정규화: 공백 제거, 숫자만이면 6자리 zero-pad (000410 등) */
 export function normalizeEmpId(empNo: string): string {
   const raw = String(empNo || "").trim();
@@ -88,8 +97,8 @@ export async function fetchEtisWorkerDetail(
     }
 
     const specialties: EtisSpecialtyRow[] = (rows || []).map((row) => {
-      const specialty = row.specialty as SpecialtyJoin;
-      const grade = row.grade as GradeJoin;
+      const specialty = asNamedJoin(row.specialty as unknown as SpecialtyJoin);
+      const grade = asNamedJoin(row.grade as unknown as GradeJoin);
       return {
         id: Number(row.id),
         specialtyName: specialty?.name || "-",
@@ -116,3 +125,4 @@ export async function fetchEtisWorkerDetail(
     };
   }
 }
+
